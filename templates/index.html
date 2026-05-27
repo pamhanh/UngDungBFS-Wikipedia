@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Wikipedia BFS Pathfinder</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+
+  <!-- Vis.js Network - thư viện vẽ đồ thị tương tác -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/vis-network/9.1.9/standalone/umd/vis-network.min.js"></script>
+</head>
+<body>
+
+  <!-- ═══ HEADER ═══════════════════════════════════════════════════════════ -->
+  <header class="header">
+    <div class="header-inner">
+      <div class="logo">
+        <span class="logo-icon">⬡</span>
+        <span class="logo-text">WikiPath</span>
+        <span class="logo-sub">BFS Explorer</span>
+      </div>
+      <div class="stats-bar" id="statsBar">
+        <span class="stat-item">
+          <span class="stat-label">Nodes</span>
+          <span class="stat-value" id="statNodes">—</span>
+        </span>
+        <span class="stat-sep">·</span>
+        <span class="stat-item">
+          <span class="stat-label">Edges</span>
+          <span class="stat-value" id="statEdges">—</span>
+        </span>
+        <span class="stat-sep">·</span>
+        <span class="stat-item">
+          <span class="stat-label">Crawled</span>
+          <span class="stat-value" id="statCrawled">—</span>
+        </span>
+      </div>
+    </div>
+  </header>
+
+  <!-- ═══ MAIN LAYOUT ════════════════════════════════════════════════════════ -->
+  <main class="main">
+
+    <!-- ── LEFT PANEL: Nhập liệu ─────────────────────────────────────────── -->
+    <aside class="panel panel-left">
+      <div class="panel-title">Tìm Đường Đi</div>
+
+      <!-- Nhân vật 1 -->
+      <div class="field-group">
+        <label class="field-label">
+          <span class="node-badge node-start">A</span>
+          Nhân vật bắt đầu
+        </label>
+        <div class="autocomplete-wrap">
+          <input
+            type="text"
+            id="inputStart"
+            class="field-input"
+            placeholder="VD: Albert Einstein"
+            autocomplete="off"
+          />
+          <ul class="autocomplete-list" id="autocompleteStart"></ul>
+        </div>
+      </div>
+
+      <!-- Swap button -->
+      <div class="swap-row">
+        <button class="btn-swap" id="btnSwap" title="Hoán đổi">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M7 16V4m0 0L3 8m4-4l4 4M17 8v12m0 0l4-4m-4 4l-4-4"/>
+          </svg>
+        </button>
+      </div>
+
+      <!-- Nhân vật 2 -->
+      <div class="field-group">
+        <label class="field-label">
+          <span class="node-badge node-end">B</span>
+          Nhân vật đích
+        </label>
+        <div class="autocomplete-wrap">
+          <input
+            type="text"
+            id="inputEnd"
+            class="field-input"
+            placeholder="VD: Isaac Newton"
+            autocomplete="off"
+          />
+          <ul class="autocomplete-list" id="autocompleteEnd"></ul>
+        </div>
+      </div>
+
+      <!-- Cài đặt nâng cao -->
+      <details class="advanced">
+        <summary class="advanced-toggle">Cài đặt nâng cao</summary>
+        <div class="advanced-body">
+          <label class="field-label">Độ sâu tối đa (max_depth)</label>
+          <input type="range" id="rangeDepth" min="2" max="10" value="6" class="range-input" />
+          <div class="range-labels">
+            <span>2</span>
+            <span id="rangeValue" class="range-current">6</span>
+            <span>10</span>
+          </div>
+          <p class="hint">Giá trị cao hơn = tìm kiếm sâu hơn nhưng chậm hơn.</p>
+        </div>
+      </details>
+
+      <!-- Nút tìm -->
+      <button class="btn-search" id="btnSearch">
+        <span class="btn-icon">◈</span>
+        <span class="btn-text">Tìm Đường Đi BFS</span>
+        <span class="btn-loader" id="btnLoader"></span>
+      </button>
+
+      <!-- ── KẾT QUẢ ─── -->
+      <div id="resultBox" class="result-box hidden">
+
+        <!-- Kết quả thành công -->
+        <div id="resultSuccess" class="hidden">
+          <div class="result-header">
+            <span class="result-icon">✓</span>
+            <span class="result-title">Tìm thấy đường đi!</span>
+          </div>
+
+          <div class="result-stats">
+            <div class="r-stat">
+              <div class="r-stat-val" id="rDistance">—</div>
+              <div class="r-stat-label">Số bước</div>
+            </div>
+            <div class="r-stat">
+              <div class="r-stat-val" id="rVisited">—</div>
+              <div class="r-stat-label">Nodes duyệt</div>
+            </div>
+          </div>
+
+          <div class="path-chain" id="pathChain"></div>
+        </div>
+
+        <!-- Không tìm thấy -->
+        <div id="resultNotFound" class="hidden">
+          <div class="result-header err">
+            <span class="result-icon">✗</span>
+            <span class="result-title">Không tìm thấy</span>
+          </div>
+          <p class="result-msg" id="resultMsg"></p>
+
+          <!-- Crawl thêm dữ liệu -->
+          <div id="crawlSuggest" class="crawl-suggest hidden">
+            <p class="hint">Nhân vật chưa có trong database. Crawl từ Wikipedia?</p>
+            <div class="crawl-btns">
+              <button class="btn-crawl" id="btnCrawlStart">Crawl nhân vật A</button>
+              <button class="btn-crawl" id="btnCrawlEnd">Crawl nhân vật B</button>
+            </div>
+            <p class="crawl-status" id="crawlStatus"></p>
+          </div>
+        </div>
+
+        <!-- Lỗi -->
+        <div id="resultError" class="hidden">
+          <div class="result-header err">
+            <span class="result-icon">!</span>
+            <span class="result-title">Lỗi</span>
+          </div>
+          <p class="result-msg" id="resultErrMsg"></p>
+        </div>
+      </div>
+
+      <!-- Ví dụ nhanh -->
+      <div class="quick-examples">
+        <div class="quick-title">Thử ngay:</div>
+        <div class="quick-list" id="quickList">
+          <button class="quick-btn" data-a="Albert Einstein" data-b="Isaac Newton">Einstein → Newton</button>
+          <button class="quick-btn" data-a="Marie Curie" data-b="Charles Darwin">Curie → Darwin</button>
+          <button class="quick-btn" data-a="Alan Turing" data-b="John von Neumann">Turing → Neumann</button>
+          <button class="quick-btn" data-a="Napoleon Bonaparte" data-b="Julius Caesar">Napoleon → Caesar</button>
+          <button class="quick-btn" data-a="William Shakespeare" data-b="Leonardo da Vinci">Shakespeare → Da Vinci</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- ── RIGHT PANEL: Đồ thị ────────────────────────────────────────────── -->
+    <section class="panel panel-right">
+      <!-- Toolbar -->
+      <div class="graph-toolbar">
+        <div class="graph-title">Đồ Thị Kết Quả</div>
+        <div class="toolbar-actions">
+          <button class="tool-btn" id="btnFit" title="Fit toàn bộ đồ thị">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/>
+            </svg>
+          </button>
+          <button class="tool-btn" id="btnExport" title="Xuất ảnh PNG">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Vis.js canvas -->
+      <div id="graphContainer" class="graph-container">
+        <!-- Màn hình chờ -->
+        <div class="graph-placeholder" id="graphPlaceholder">
+          <div class="placeholder-icon">⬡</div>
+          <div class="placeholder-text">Nhập tên 2 nhân vật<br/>để tìm đường đi BFS</div>
+        </div>
+      </div>
+
+      <!-- Legend -->
+      <div class="graph-legend">
+        <span class="legend-item"><span class="legend-dot start"></span> Điểm bắt đầu</span>
+        <span class="legend-item"><span class="legend-dot end"></span> Điểm đích</span>
+        <span class="legend-item"><span class="legend-dot path"></span> Đường đi ngắn nhất</span>
+        <span class="legend-item"><span class="legend-dot neighbor"></span> Node lân cận</span>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ═══ TOAST NOTIFICATION ═══════════════════════════════════════════════ -->
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="{{ url_for('static', filename='main.js') }}"></script>
+</body>
+</html>
